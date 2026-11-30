@@ -9,10 +9,12 @@ import android.nfc.NfcAdapter
 import android.nfc.cardemulation.CardEmulation
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
@@ -28,6 +30,7 @@ import id.fjulian.zuno.feature.diagnostics.ProbeMode
 import id.fjulian.zuno.feature.diagnostics.ProbeStartStatus
 import id.fjulian.zuno.feature.diagnostics.availabilityFor
 import id.fjulian.zuno.ui.theme.ZunoTheme
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
 
@@ -46,7 +49,7 @@ class MainActivity : ComponentActivity() {
     private var appliedMode: ProbeMode? = null
     private var adapterStateReceiverRegistered = false
     private var rfFieldReceiverRegistered = false
-    private var pollingFilterRegistered = false
+    private var pollingFilters: ReaderPollingFilters? = null
     private var lastRfFieldOnTimestampMs: Long = 0L
 
     private val readerCallback = NfcAdapter.ReaderCallback { tag ->
@@ -194,14 +197,34 @@ class MainActivity : ComponentActivity() {
             },
             registerPollingFilter = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                    pollingFilterRegistered = runCatching {
-                        CardEmulation.getInstance(adapter)
-                            .registerPollingLoopPatternFilterForService(serviceComponent, POLLING_PATTERN, false)
-                    }.getOrDefault(false)
+                    startPollingFilters(adapter, serviceComponent)
                 }
             },
             registerRfReceiver = ::registerRfFieldReceiver
         )
+    }
+
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    private fun startPollingFilters(adapter: NfcAdapter, serviceComponent: ComponentName) {
+        val filters = ReaderPollingFilters()
+        pollingFilters = filters
+        pollingFilterExecutor.execute {
+            val emulation = runCatching { CardEmulation.getInstance(adapter) }.getOrNull()
+            val count = filters.register { pattern ->
+                emulation?.registerPollingLoopPatternFilterForService(serviceComponent, pattern, false) == true
+            }
+            mainExecutor.execute {
+                if (pollingFilters === filters) {
+                    val total = ReaderPollingFilters.patterns.size
+                    if (count < total) {
+                        Log.w(TAG, "Registered $count of $total reader polling filters; capture may be limited")
+                        viewModel.setProbeStartStatus(ProbeStartStatus.POLLING_FILTERS_INCOMPLETE)
+                    } else {
+                        Log.d(TAG, "Registered all $total reader polling filters")
+                    }
+                }
+            }
+        }
     }
 
     private fun registerRfFieldReceiver() {
@@ -229,14 +252,20 @@ class MainActivity : ComponentActivity() {
             rfFieldReceiverRegistered = false
         }
         val adapter = nfcAdapter ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && pollingFilterRegistered) {
-            runCatching {
-                CardEmulation.getInstance(adapter).removePollingLoopPatternFilterForService(
-                    ComponentName(this, ZunoProbeApduService::class.java),
-                    POLLING_PATTERN
-                )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            val filters = pollingFilters
+            pollingFilters = null
+            if (filters != null) {
+                filters.cancel()
+                val serviceComponent = ComponentName(this, ZunoProbeApduService::class.java)
+                pollingFilterExecutor.execute {
+                    val emulation = runCatching { CardEmulation.getInstance(adapter) }.getOrNull()
+                    val failures = filters.unregister { pattern ->
+                        emulation?.removePollingLoopPatternFilterForService(serviceComponent, pattern) == true
+                    }
+                    if (failures > 0) Log.w(TAG, "Could not remove $failures reader polling filters")
+                }
             }
-            pollingFilterRegistered = false
         }
         runCatching {
             val cardEmulation = CardEmulation.getInstance(adapter)
@@ -245,7 +274,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val POLLING_PATTERN = ".*"
+        private val pollingFilterExecutor = Executors.newSingleThreadExecutor()
+        private const val TAG = "ZunoReaderLog"
         private const val ACTION_RF_FIELD_ON_DETECTED =
             "com.android.nfc_extras.action.RF_FIELD_ON_DETECTED"
         private const val ACTION_RF_FIELD_OFF_DETECTED =

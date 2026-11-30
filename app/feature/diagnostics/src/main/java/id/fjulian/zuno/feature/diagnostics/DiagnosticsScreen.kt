@@ -208,6 +208,9 @@ private fun ProbeStatus(
             startStatus == ProbeStartStatus.FOREGROUND_PREFERENCE_UNAVAILABLE ->
                 "Reader log may be limited" to
                     "Android didn’t give Zuno foreground priority. Reader events may still appear below."
+            startStatus == ProbeStartStatus.POLLING_FILTERS_INCOMPLETE ->
+                "Reader log may be limited" to
+                    "Android couldn’t register all polling filters. Events Android still delivers will appear below."
             mode == ProbeMode.CARD_INSPECTOR ->
                 "Ready to scan" to "Hold your NFC card against the back of your phone until a result appears."
             else -> "Ready for reader events" to "Hold your phone against the NFC reader. Events Android exposes will appear below."
