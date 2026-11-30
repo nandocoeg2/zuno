@@ -50,6 +50,17 @@ class ReaderPollingFiltersTest {
     }
 
     @Test
+    fun `successfully registered filters are reused and only missing patterns are retried`() {
+        val filters = ReaderPollingFilters()
+        assertEquals(255, filters.register { it != "00.*" })
+
+        val retried = mutableListOf<String>()
+        assertEquals(256, filters.register { retried.add(it) })
+        assertEquals(256, filters.register { retried.add(it) })
+        assertEquals(listOf("00.*"), retried)
+    }
+
+    @Test
     fun `stopping the session skips remaining registrations and cleans up the in-flight filter`() {
         val filters = ReaderPollingFilters()
         val attempted = mutableListOf<String>()

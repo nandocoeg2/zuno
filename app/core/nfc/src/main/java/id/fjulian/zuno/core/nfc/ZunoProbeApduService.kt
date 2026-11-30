@@ -19,6 +19,17 @@ object ReaderProbeEventBus {
     private val _events = MutableStateFlow<List<ReaderProbeEvent>>(emptyList())
     val events: StateFlow<List<ReaderProbeEvent>> = _events.asStateFlow()
 
+    @Volatile
+    private var pollingCaptureActive = false
+
+    fun setPollingCaptureActive(active: Boolean) {
+        pollingCaptureActive = active
+    }
+
+    internal fun recordPollingFrame(eventType: String, detailHex: String, description: String) {
+        if (pollingCaptureActive) record(eventType, detailHex, description)
+    }
+
     fun record(eventType: String, detailHex: String = "", description: String = "") {
         val event = ReaderProbeEvent(
             timestampMs = System.currentTimeMillis(),
@@ -78,7 +89,7 @@ class ZunoProbeApduService : HostApduService() {
                     else -> "TYPE_${frame.type}"
                 }
                 val dataHex = frame.data.toHexString()
-                ReaderProbeEventBus.record(
+                ReaderProbeEventBus.recordPollingFrame(
                     eventType = "POLLING_FRAME_$typeLabel",
                     detailHex = dataHex,
                     description = "VendorGain=${frame.vendorSpecificGain}, TriggeredAutoTransact=${frame.triggeredAutoTransact}"

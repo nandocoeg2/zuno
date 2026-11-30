@@ -4,12 +4,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal class ReaderPollingFilters {
     private val cancelled = AtomicBoolean(false)
-    private val registered = mutableListOf<String>()
+    private val registered = mutableSetOf<String>()
 
     fun register(registerPattern: (String) -> Boolean): Int {
         for (pattern in patterns) {
             if (cancelled.get()) break
-            if (runCatching { registerPattern(pattern) }.getOrDefault(false)) {
+            if (pattern !in registered && runCatching { registerPattern(pattern) }.getOrDefault(false)) {
                 registered.add(pattern)
             }
         }
