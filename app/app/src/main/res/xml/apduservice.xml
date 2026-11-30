@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/app_name"
+    android:requireDeviceUnlock="false"
+    android:shouldDefaultToObserveMode="false">
+
+    <!-- Diagnostic AID group to capture generic ISO-DEP SELECT AID probes if sent by multi-protocol readers -->
+    <aid-group
+        android:category="other"
+        android:description="@string/app_name">
+        <!-- Standard proximity / PPSE / NDEF / generic diagnostic AIDs -->
+        <aid-filter android:name="F05A554E4F50524F4245" />
+        <aid-filter android:name="325041592E5359532E4444463031" />
+        <aid-filter android:name="315041592E5359532E4444463031" />
+        <aid-filter android:name="D2760000850101" />
+        <aid-filter android:name="D2760000850100" />
+        <aid-filter android:name="A00000039656434103F015400000000B" />
+        <aid-filter android:name="A000000003000000" />
+        <aid-filter android:name="F0010203040506" />
+    </aid-group>
+</host-apdu-service>

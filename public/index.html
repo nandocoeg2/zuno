@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zuno — Android NFC Access Wallet & Capability Probe</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #131b2e;
+      --border: #23304d;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --success: #34d399;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 920px; margin: 0 auto; }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1.5rem;
+      margin-bottom: 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .badge {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    h1 { font-size: 1.85rem; letter-spacing: -0.02em; }
+    h2 { font-size: 1.2rem; margin-bottom: 0.75rem; color: var(--accent); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    th, td {
+      text-align: left;
+      padding: 0.55rem 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 500; }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.85rem;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      overflow-x: auto;
+      color: #a5f3fc;
+    }
+    textarea {
+      width: 100%;
+      min-height: 160px;
+      background: #070a12;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85rem;
+      margin-top: 0.5rem;
+    }
+    button {
+      background: var(--accent);
+      color: #090d16;
+      border: none;
+      border-radius: 8px;
+      padding: 0.55rem 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 0.75rem;
+    }
+    .status-ok { color: var(--success); font-weight: 600; }
+    .status-warn { color: var(--warn); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Zuno — NFC Access Wallet</h1>
+        <p style="color: var(--muted)">Technical Development Plan v0.2 · Feasibility &amp; Capability Probe Portal</p>
+      </div>
+      <span class="badge">Project: zuno-fjulian</span>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Target Devices &amp; Constraints</h2>
+        <table>
+          <tr><th>Primary Device</th><td>Samsung Galaxy S24 Ultra</td></tr>
+          <tr><th>Secondary Device</th><td>POCO X8 Pro Max Indonesia</td></tr>
+          <tr><th>Package Name</th><td><code>id.fjulian.zuno</code></td></tr>
+          <tr><th>Target Credential</th><td>MIFARE Classic 1K (<code>72F96B51</code>)</td></tr>
+          <tr><th>Card Profile</th><td><span class="status-ok">UID_ONLY_UNENCRYPTED</span></td></tr>
+          <tr><th>3rd-Party Emulation</th><td><span class="status-warn">High Risk (Gate P0–P2)</span></td></tr>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Verified Physical Card Dump</h2>
+        <table>
+          <tr><th>UID (4-byte NUID)</th><td><code>72 F9 6B 51</code></td></tr>
+          <tr><th>BCC</th><td><code>B1</code> (Valid XOR)</td></tr>
+          <tr><th>SAK / ATQA</th><td><code>08</code> / <code>04 00</code></td></tr>
+          <tr><th>Sector 0–15 Keys</th><td><code>FF FF FF FF FF FF</code> (Default)</td></tr>
+          <tr><th>Data Blocks 1..62</th><td>All-Zero (<code>00..00</code>)</td></tr>
+          <tr><th>Reader Mode</th><td>Layer-3 UID / CSN Check</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 1.5rem;">
+      <h2>Device Capability Report Inspector</h2>
+      <p style="color: var(--muted); font-size: 0.9rem;">
+        Paste the JSON output from <code>zuno-nfc-probe.apk</code> below to validate device compatibility against the Phase 1/2 Go/No-Go checklist.
+      </p>
+      <textarea id="jsonInput">{
+  "device": "Samsung Galaxy S24 Ultra",
+  "nfc": {
+    "available": true,
+    "enabled": true,
+    "androidHce": true,
+    "androidHceNfcF": true,
+    "offHostEse": true,
+    "offHostUicc": true,
+    "observeModeSupported": true
+  },
+  "card": {
+    "technology": "MIFARE Classic 1K",
+    "techList": [
+      "android.nfc.tech.NfcA",
+      "android.nfc.tech.MifareClassic"
+    ],
+    "uidHex": "72F96B51",
+    "atqaHex": "0400",
+    "sakHex": "08",
+    "authProfile": "UID_ONLY_UNENCRYPTED"
+  },
+  "emulation": {
+    "mifareClassic": "unverified",
+    "isoDepHceReady": true
+  }
+}</textarea>
+      <button onclick="validateReport()">Validate Probe JSON</button>
+      <pre id="validationResult" style="margin-top: 0.75rem;">Ready to validate probe JSON report...</pre>
+    </div>
+  </div>
+
+  <script>
+    function validateReport() {
+      const output = document.getElementById('validationResult');
+      try {
+        const data = JSON.parse(document.getElementById('jsonInput').value);
+        const lines = [
+          `Device           : ${data.device || 'Unknown'}`,
+          `NFC Available    : ${Boolean(data.nfc && data.nfc.available)}`,
+          `NFC Enabled      : ${Boolean(data.nfc && data.nfc.enabled)}`,
+          `ISO-DEP HCE      : ${Boolean(data.nfc && data.nfc.androidHce)}`,
+          `Card Technology  : ${(data.card && data.card.technology) || 'Not tapped yet'}`,
+          `Card AuthProfile : ${(data.card && data.card.authProfile) || 'N/A'}`,
+          `Reader Events    : ${(data.readerProbeEvents && data.readerProbeEvents.length) || 0} captured`
+        ];
+        output.textContent = lines.join('\n');
+      } catch (err) {
+        output.textContent = 'Invalid JSON: ' + err.message;
+      }
+    }
+  </script>
+</body>
+</html>
