@@ -36,7 +36,9 @@ enum class ProbeMode {
 enum class ProbeStartStatus {
     READY,
     FAILED,
-    FOREGROUND_PREFERENCE_UNAVAILABLE
+    FOREGROUND_PREFERENCE_UNAVAILABLE,
+    POLLING_FILTERS_INCOMPLETE,
+    POLLING_FILTERS_UNVERIFIED
 }
 
 data class DiagnosticsUiState(

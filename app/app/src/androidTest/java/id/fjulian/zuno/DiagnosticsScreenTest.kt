@@ -12,6 +12,7 @@ import id.fjulian.zuno.core.model.ReaderProbeEvent
 import id.fjulian.zuno.feature.diagnostics.DiagnosticsScreen
 import id.fjulian.zuno.feature.diagnostics.DiagnosticsUiState
 import id.fjulian.zuno.feature.diagnostics.ProbeMode
+import id.fjulian.zuno.feature.diagnostics.ProbeStartStatus
 import id.fjulian.zuno.ui.theme.ZunoTheme
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +43,34 @@ class DiagnosticsScreenTest {
         compose.onNodeWithText("NFC is off").assertExists()
         compose.onNodeWithText("Open NFC settings").assertExists()
         compose.onNodeWithText("Ready to scan").assertDoesNotExist()
+    }
+
+    @Test
+    fun pollingFilterWarningDoesNotHideCapturedEvents() {
+        val readerReport = report(available = true, enabled = true).copy(
+            readerProbeEvents = listOf(ReaderProbeEvent(1L, "MOCK_READER_EVENT"))
+        )
+        showDiagnostics(DiagnosticsUiState(
+            probeMode = ProbeMode.READER_SNIFFER,
+            report = readerReport,
+            probeStartStatus = ProbeStartStatus.POLLING_FILTERS_INCOMPLETE
+        ))
+
+        compose.onNodeWithText("Reader log may be limited").assertExists()
+        compose.onNodeWithText("MOCK READER EVENT").assertExists()
+    }
+
+    @Test
+    fun unverifiedPollingFiltersShowRecoveryAdviceInsteadOfReadyStatus() {
+        showDiagnostics(DiagnosticsUiState(
+            probeMode = ProbeMode.READER_SNIFFER,
+            report = report(available = true, enabled = true).copy(sdkInt = 35),
+            probeStartStatus = ProbeStartStatus.POLLING_FILTERS_UNVERIFIED
+        ))
+
+        compose.onNodeWithText("Reader log may be limited").assertExists()
+        compose.onNodeWithText("try turning NFC off and back on", substring = true).assertExists()
+        compose.onNodeWithText("Ready for reader events").assertDoesNotExist()
     }
 
     @Test
