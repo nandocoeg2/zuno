@@ -10,12 +10,14 @@ import id.fjulian.zuno.core.nfc.MifareTagInspector
 import id.fjulian.zuno.core.nfc.NfcCapabilityDetector
 import id.fjulian.zuno.core.nfc.ReaderProbeEventBus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ProbeMode {
     /**
@@ -31,13 +33,20 @@ enum class ProbeMode {
     READER_SNIFFER
 }
 
+enum class ProbeStartStatus {
+    READY,
+    FAILED,
+    FOREGROUND_PREFERENCE_UNAVAILABLE
+}
+
 data class DiagnosticsUiState(
     val probeMode: ProbeMode = ProbeMode.CARD_INSPECTOR,
     val report: DeviceCapabilityReport = DeviceCapabilityReport(
         device = "Detecting...",
         nfc = NfcCapabilityInfo(available = false, enabled = false, androidHce = false)
     ),
-    val lastStatusMessage: String = "Tap your MIFARE Classic 1K card to the back of the phone."
+    val probeStartStatus: ProbeStartStatus = ProbeStartStatus.READY,
+    val cardReadFailed: Boolean = false
 )
 
 class DiagnosticsViewModel(
@@ -47,26 +56,33 @@ class DiagnosticsViewModel(
 
     private val _probeMode = MutableStateFlow(ProbeMode.CARD_INSPECTOR)
     private val _baseReport = MutableStateFlow(capabilityDetector.detectDeviceCapabilities())
-    private val _cardInfo = MutableStateFlow<CardInspectionInfo?>(null)
-    private val _statusMessage = MutableStateFlow(
-        "Card Inspector active: Tap your MIFARE Classic 1K access card to the phone."
+    private data class CardResult(
+        val card: CardInspectionInfo? = null,
+        val readFailed: Boolean = false
     )
+
+    private val _cardResult = MutableStateFlow(CardResult())
+    private val _probeStartStatus = MutableStateFlow(ProbeStartStatus.READY)
+    private var tagInspection: Job? = null
+
+    val probeMode: ProbeMode get() = _probeMode.value
 
     val uiState: StateFlow<DiagnosticsUiState> = combine(
         _probeMode,
         _baseReport,
-        _cardInfo,
+        _cardResult,
         ReaderProbeEventBus.events,
-        _statusMessage
-    ) { mode, base, card, readerEvents, message ->
+        _probeStartStatus
+    ) { mode, base, cardResult, readerEvents, startStatus ->
         val mergedReport = base.copy(
-            card = card,
+            card = cardResult.card,
             readerProbeEvents = readerEvents
         )
         DiagnosticsUiState(
             probeMode = mode,
             report = mergedReport,
-            lastStatusMessage = message
+            probeStartStatus = startStatus,
+            cardReadFailed = cardResult.readFailed
         )
     }.stateIn(
         scope = viewModelScope,
@@ -74,31 +90,42 @@ class DiagnosticsViewModel(
         initialValue = DiagnosticsUiState(report = _baseReport.value)
     )
 
-    fun refreshDeviceCapabilities() {
-        _baseReport.value = capabilityDetector.detectDeviceCapabilities()
-    }
+    fun refreshDeviceCapabilities(): DeviceCapabilityReport =
+        capabilityDetector.detectDeviceCapabilities().also { _baseReport.value = it }
 
     fun setProbeMode(mode: ProbeMode) {
         _probeMode.value = mode
-        _statusMessage.value = when (mode) {
-            ProbeMode.CARD_INSPECTOR ->
-                "Card Inspector active: Tap physical MIFARE Classic 1K card to phone."
-            ProbeMode.READER_SNIFFER ->
-                "Reader Sniffer (Listen Mode) active: Hold phone against elevator reader."
-        }
+    }
+
+    fun setProbeStartStatus(status: ProbeStartStatus) {
+        _probeStartStatus.value = status
     }
 
     fun onTagDiscovered(tag: Tag) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val inspected = tagInspector.inspectTag(tag)
-            _cardInfo.value = inspected
-            _statusMessage.value =
-                "Scanned ${inspected.technology} (UID: ${inspected.uidHex}, Profile: ${inspected.authProfile})"
+        if (probeMode != ProbeMode.CARD_INSPECTOR || tagInspection?.isActive == true) return
+        tagInspection = viewModelScope.launch {
+            val card = withContext(Dispatchers.IO) {
+                try {
+                    tagInspector.inspectTag(tag)
+                } catch (_: SecurityException) {
+                    null
+                } catch (_: IllegalStateException) {
+                    null
+                }
+            }
+            _cardResult.value = if (card == null) {
+                _cardResult.value.copy(readFailed = true)
+            } else {
+                CardResult(card)
+            }
         }
+    }
+
+    fun cancelTagInspection() {
+        tagInspection?.cancel()
     }
 
     fun clearReaderEvents() {
         ReaderProbeEventBus.clear()
-        _statusMessage.value = "Cleared Reader Sniffer log."
     }
 }
