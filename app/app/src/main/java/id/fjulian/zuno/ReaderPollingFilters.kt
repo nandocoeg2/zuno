@@ -32,3 +32,17 @@ internal class ReaderPollingFilters {
         }
     }
 }
+
+internal class Android15PollingFilterCache {
+    var filters = ReaderPollingFilters()
+        private set
+    private var observedOff = false
+
+    fun onAdapterPowerChanged(enabled: Boolean) {
+        if (!observedOff) {
+            filters.cancel()
+            filters = ReaderPollingFilters()
+        }
+        observedOff = !enabled
+    }
+}

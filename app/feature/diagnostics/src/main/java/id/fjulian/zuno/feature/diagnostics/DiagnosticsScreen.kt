@@ -211,6 +211,9 @@ private fun ProbeStatus(
             startStatus == ProbeStartStatus.POLLING_FILTERS_INCOMPLETE ->
                 "Reader log may be limited" to
                     "Android couldn’t register all polling filters. Events Android still delivers will appear below."
+            startStatus == ProbeStartStatus.POLLING_FILTERS_UNVERIFIED ->
+                "Reader log may be limited" to
+                    "Android 15 can reset polling filters without notifying Zuno. If reader frames stop appearing, try turning NFC off and back on."
             mode == ProbeMode.CARD_INSPECTOR ->
                 "Ready to scan" to "Hold your NFC card against the back of your phone until a result appears."
             else -> "Ready for reader events" to "Hold your phone against the NFC reader. Events Android exposes will appear below."

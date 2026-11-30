@@ -47,7 +47,6 @@ class MainActivity : ComponentActivity() {
 
     private var nfcAdapter: NfcAdapter? = null
     private var appliedMode: ProbeMode? = null
-    private var adapterStateReceiverRegistered = false
     private var rfFieldReceiverRegistered = false
     private class PollingFilterSession(val filters: ReaderPollingFilters, val reuse: Boolean)
     private var pollingFilterSession: PollingFilterSession? = null
@@ -59,13 +58,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val adapterStateReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (adapterStateReceiverRegistered && intent?.action == NfcAdapter.ACTION_ADAPTER_STATE_CHANGED) {
-                refreshAndApplyNfcMode()
-            }
-        }
-    }
+    private val onAdapterStateChanged = ::refreshAndApplyNfcMode
 
     private val rfFieldReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -120,22 +113,22 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (nfcAdapter != null) {
-            ContextCompat.registerReceiver(
-                this,
-                adapterStateReceiver,
-                IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED),
-                ContextCompat.RECEIVER_EXPORTED
-            )
-            adapterStateReceiverRegistered = true
+            if (!adapterStateReceiverRegistered) {
+                ContextCompat.registerReceiver(
+                    applicationContext,
+                    adapterStateReceiver,
+                    IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED),
+                    ContextCompat.RECEIVER_EXPORTED
+                )
+                adapterStateReceiverRegistered = true
+            }
+            adapterStateListener = onAdapterStateChanged
         }
         refreshAndApplyNfcMode()
     }
 
     override fun onPause() {
-        if (adapterStateReceiverRegistered) {
-            adapterStateReceiverRegistered = false
-            unregisterReceiver(adapterStateReceiver)
-        }
+        if (adapterStateListener === onAdapterStateChanged) adapterStateListener = null
         stopNfcMode()
         super.onPause()
     }
@@ -148,7 +141,10 @@ class MainActivity : ComponentActivity() {
             viewModel.setProbeStartStatus(ProbeStartStatus.READY)
             return
         }
-        if (appliedMode == mode) return
+        val session = pollingFilterSession
+        val pollingFiltersInvalidated =
+            session != null && session.reuse && session.filters !== android15PollingFilterCache.filters
+        if (appliedMode == mode && !pollingFiltersInvalidated) return
         stopNfcMode()
         val status = when (mode) {
             ProbeMode.CARD_INSPECTOR ->
@@ -193,7 +189,7 @@ class MainActivity : ComponentActivity() {
 
         val serviceComponent = ComponentName(this, ZunoProbeApduService::class.java)
         ReaderProbeEventBus.setPollingCaptureActive(true)
-        return startReaderSnifferHooks(
+        val status = startReaderSnifferHooks(
             requestPreference = {
                 CardEmulation.getInstance(adapter).setPreferredService(this, serviceComponent)
             },
@@ -204,12 +200,17 @@ class MainActivity : ComponentActivity() {
             },
             registerRfReceiver = ::registerRfFieldReceiver
         )
+        return if (status == ProbeStartStatus.READY && Build.VERSION.SDK_INT == Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            ProbeStartStatus.POLLING_FILTERS_UNVERIFIED
+        } else {
+            status
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     private fun startPollingFilters(adapter: NfcAdapter, serviceComponent: ComponentName) {
         val reuse = Build.VERSION.SDK_INT == Build.VERSION_CODES.VANILLA_ICE_CREAM
-        val filters = if (reuse) android15PollingFilters else ReaderPollingFilters()
+        val filters = if (reuse) android15PollingFilterCache.filters else ReaderPollingFilters()
         val session = PollingFilterSession(filters, reuse)
         pollingFilterSession = session
         pollingFilterExecutor.execute {
@@ -223,7 +224,7 @@ class MainActivity : ComponentActivity() {
                     if (count < total) {
                         Log.w(TAG, "Registered $count of $total reader polling filters; capture may be limited")
                         viewModel.setProbeStartStatus(ProbeStartStatus.POLLING_FILTERS_INCOMPLETE)
-                    } else {
+                    } else if (!reuse) {
                         Log.d(TAG, "Registered all $total reader polling filters")
                     }
                 }
@@ -281,7 +282,21 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private val pollingFilterExecutor = Executors.newSingleThreadExecutor()
-        private val android15PollingFilters = ReaderPollingFilters()
+        private val android15PollingFilterCache = Android15PollingFilterCache()
+        private var adapterStateReceiverRegistered = false
+        private var adapterStateListener: (() -> Unit)? = null
+        private val adapterStateReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != NfcAdapter.ACTION_ADAPTER_STATE_CHANGED) return
+                if (Build.VERSION.SDK_INT == Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                    when (intent.getIntExtra(NfcAdapter.EXTRA_ADAPTER_STATE, -1)) {
+                        NfcAdapter.STATE_OFF -> android15PollingFilterCache.onAdapterPowerChanged(enabled = false)
+                        NfcAdapter.STATE_ON -> android15PollingFilterCache.onAdapterPowerChanged(enabled = true)
+                    }
+                }
+                adapterStateListener?.invoke()
+            }
+        }
         private const val TAG = "ZunoReaderLog"
         private const val ACTION_RF_FIELD_ON_DETECTED =
             "com.android.nfc_extras.action.RF_FIELD_ON_DETECTED"

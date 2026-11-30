@@ -61,6 +61,19 @@ class DiagnosticsScreenTest {
     }
 
     @Test
+    fun unverifiedPollingFiltersShowRecoveryAdviceInsteadOfReadyStatus() {
+        showDiagnostics(DiagnosticsUiState(
+            probeMode = ProbeMode.READER_SNIFFER,
+            report = report(available = true, enabled = true).copy(sdkInt = 35),
+            probeStartStatus = ProbeStartStatus.POLLING_FILTERS_UNVERIFIED
+        ))
+
+        compose.onNodeWithText("Reader log may be limited").assertExists()
+        compose.onNodeWithText("try turning NFC off and back on", substring = true).assertExists()
+        compose.onNodeWithText("Ready for reader events").assertDoesNotExist()
+    }
+
+    @Test
     fun populatedReaderLogRequiresConfirmationBeforeClearing() {
         val initialReport = report(available = true, enabled = true).copy(
             readerProbeEvents = listOf(ReaderProbeEvent(1L, "MOCK_READER_EVENT"))

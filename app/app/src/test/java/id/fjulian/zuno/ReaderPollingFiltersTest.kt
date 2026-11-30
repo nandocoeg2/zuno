@@ -61,6 +61,37 @@ class ReaderPollingFiltersTest {
     }
 
     @Test
+    fun `observed power cycle invalidates cached registrations once`() {
+        val cache = Android15PollingFilterCache()
+        val before = cache.filters
+        assertEquals(256, before.register { true })
+
+        cache.onAdapterPowerChanged(enabled = false)
+        val after = cache.filters
+        cache.onAdapterPowerChanged(enabled = false)
+        cache.onAdapterPowerChanged(enabled = true)
+
+        val attempted = mutableListOf<String>()
+        assertEquals(256, cache.filters.register { attempted.add(it) })
+        assertTrue(after === cache.filters)
+        assertEquals(ReaderPollingFilters.patterns, attempted)
+    }
+
+    @Test
+    fun `an on notification alone invalidates and stops a stale registration pass`() {
+        val cache = Android15PollingFilterCache()
+        val attempted = mutableListOf<String>()
+        assertEquals(1, cache.filters.register {
+            attempted.add(it)
+            cache.onAdapterPowerChanged(enabled = true)
+            true
+        })
+
+        assertEquals(listOf(ReaderPollingFilters.patterns.first()), attempted)
+        assertEquals(256, cache.filters.register { true })
+    }
+
+    @Test
     fun `stopping the session skips remaining registrations and cleans up the in-flight filter`() {
         val filters = ReaderPollingFilters()
         val attempted = mutableListOf<String>()
