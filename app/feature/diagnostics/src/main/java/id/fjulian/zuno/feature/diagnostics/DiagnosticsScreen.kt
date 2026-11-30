@@ -120,7 +120,7 @@ fun DiagnosticsScreen(
                         ProbeStatus(
                             mode = uiState.probeMode,
                             availability = availability,
-                            startFailed = uiState.probeStartFailed,
+                            startStatus = uiState.probeStartStatus,
                             onOpenSettings = {
                                 if (!context.tryStartActivity(Intent(Settings.ACTION_NFC_SETTINGS)) &&
                                     !context.tryStartActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
@@ -191,7 +191,7 @@ private val ProbeMode.title: String
 private fun ProbeStatus(
     mode: ProbeMode,
     availability: ProbeAvailability,
-    startFailed: Boolean,
+    startStatus: ProbeStartStatus,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit
 ) {
@@ -203,13 +203,17 @@ private fun ProbeStatus(
         ProbeAvailability.UNSUPPORTED ->
             "Reader log not supported" to "This mode needs host card emulation (HCE), which this device does not support."
         ProbeAvailability.READY -> when {
-            startFailed -> "Couldn’t start NFC" to "Check that NFC is enabled and try starting this mode again."
+            startStatus == ProbeStartStatus.FAILED ->
+                "Couldn’t start NFC" to "Check that NFC is enabled and try starting this mode again."
+            startStatus == ProbeStartStatus.FOREGROUND_PREFERENCE_UNAVAILABLE ->
+                "Reader log may be limited" to
+                    "Android didn’t give Zuno foreground priority. Reader events may still appear below."
             mode == ProbeMode.CARD_INSPECTOR ->
                 "Ready to scan" to "Hold your NFC card against the back of your phone until a result appears."
             else -> "Ready for reader events" to "Hold your phone against the NFC reader. Events Android exposes will appear below."
         }
     }
-    val failed = availability == ProbeAvailability.READY && startFailed
+    val failed = availability == ProbeAvailability.READY && startStatus == ProbeStartStatus.FAILED
     val colors = MaterialTheme.colorScheme
     val contentColor = if (failed) colors.onErrorContainer else colors.onPrimaryContainer
     Card(

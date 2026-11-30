@@ -25,6 +25,7 @@ import id.fjulian.zuno.feature.diagnostics.DiagnosticsScreen
 import id.fjulian.zuno.feature.diagnostics.DiagnosticsViewModel
 import id.fjulian.zuno.feature.diagnostics.ProbeAvailability
 import id.fjulian.zuno.feature.diagnostics.ProbeMode
+import id.fjulian.zuno.feature.diagnostics.ProbeStartStatus
 import id.fjulian.zuno.feature.diagnostics.availabilityFor
 import id.fjulian.zuno.ui.theme.ZunoTheme
 
@@ -140,17 +141,18 @@ class MainActivity : ComponentActivity() {
         val mode = viewModel.probeMode
         if (capabilities.availabilityFor(mode) != ProbeAvailability.READY) {
             stopNfcMode()
-            viewModel.setProbeStartFailed(false)
+            viewModel.setProbeStartStatus(ProbeStartStatus.READY)
             return
         }
         if (appliedMode == mode) return
         stopNfcMode()
-        val started = when (mode) {
-            ProbeMode.CARD_INSPECTOR -> enableCardReaderMode()
+        val status = when (mode) {
+            ProbeMode.CARD_INSPECTOR ->
+                if (enableCardReaderMode()) ProbeStartStatus.READY else ProbeStartStatus.FAILED
             ProbeMode.READER_SNIFFER -> enableReaderSnifferHooks()
         }
-        appliedMode = mode.takeIf { started }
-        viewModel.setProbeStartFailed(!started)
+        appliedMode = mode.takeIf { status != ProbeStartStatus.FAILED }
+        viewModel.setProbeStartStatus(status)
     }
 
     private fun stopNfcMode() {
@@ -181,23 +183,28 @@ class MainActivity : ComponentActivity() {
         runCatching { adapter.disableReaderMode(this) }
     }
 
-    private fun enableReaderSnifferHooks(): Boolean {
-        val adapter = nfcAdapter ?: return false
-        if (!adapter.isEnabled) return false
+    private fun enableReaderSnifferHooks(): ProbeStartStatus {
+        val adapter = nfcAdapter ?: return ProbeStartStatus.FAILED
+        if (!adapter.isEnabled) return ProbeStartStatus.FAILED
 
         val serviceComponent = ComponentName(this, ZunoProbeApduService::class.java)
-        val preferred = runCatching {
-            val cardEmulation = CardEmulation.getInstance(adapter)
-            cardEmulation.setPreferredService(this, serviceComponent)
-        }.getOrDefault(false)
-        if (!preferred) return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            pollingFilterRegistered = runCatching {
-                CardEmulation.getInstance(adapter)
-                    .registerPollingLoopPatternFilterForService(serviceComponent, POLLING_PATTERN, false)
-            }.getOrDefault(false)
-        }
+        return startReaderSnifferHooks(
+            requestPreference = {
+                CardEmulation.getInstance(adapter).setPreferredService(this, serviceComponent)
+            },
+            registerPollingFilter = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                    pollingFilterRegistered = runCatching {
+                        CardEmulation.getInstance(adapter)
+                            .registerPollingLoopPatternFilterForService(serviceComponent, POLLING_PATTERN, false)
+                    }.getOrDefault(false)
+                }
+            },
+            registerRfReceiver = ::registerRfFieldReceiver
+        )
+    }
 
+    private fun registerRfFieldReceiver() {
         if (!rfFieldReceiverRegistered) {
             val filter = IntentFilter().apply {
                 addAction(ACTION_RF_FIELD_ON_DETECTED)
@@ -213,7 +220,6 @@ class MainActivity : ComponentActivity() {
                 rfFieldReceiverRegistered = true
             }
         }
-        return true
     }
 
     private fun disableReaderSnifferHooks() {

@@ -33,13 +33,19 @@ enum class ProbeMode {
     READER_SNIFFER
 }
 
+enum class ProbeStartStatus {
+    READY,
+    FAILED,
+    FOREGROUND_PREFERENCE_UNAVAILABLE
+}
+
 data class DiagnosticsUiState(
     val probeMode: ProbeMode = ProbeMode.CARD_INSPECTOR,
     val report: DeviceCapabilityReport = DeviceCapabilityReport(
         device = "Detecting...",
         nfc = NfcCapabilityInfo(available = false, enabled = false, androidHce = false)
     ),
-    val probeStartFailed: Boolean = false,
+    val probeStartStatus: ProbeStartStatus = ProbeStartStatus.READY,
     val cardReadFailed: Boolean = false
 )
 
@@ -56,7 +62,7 @@ class DiagnosticsViewModel(
     )
 
     private val _cardResult = MutableStateFlow(CardResult())
-    private val _probeStartFailed = MutableStateFlow(false)
+    private val _probeStartStatus = MutableStateFlow(ProbeStartStatus.READY)
     private var tagInspection: Job? = null
 
     val probeMode: ProbeMode get() = _probeMode.value
@@ -66,8 +72,8 @@ class DiagnosticsViewModel(
         _baseReport,
         _cardResult,
         ReaderProbeEventBus.events,
-        _probeStartFailed
-    ) { mode, base, cardResult, readerEvents, startFailed ->
+        _probeStartStatus
+    ) { mode, base, cardResult, readerEvents, startStatus ->
         val mergedReport = base.copy(
             card = cardResult.card,
             readerProbeEvents = readerEvents
@@ -75,7 +81,7 @@ class DiagnosticsViewModel(
         DiagnosticsUiState(
             probeMode = mode,
             report = mergedReport,
-            probeStartFailed = startFailed,
+            probeStartStatus = startStatus,
             cardReadFailed = cardResult.readFailed
         )
     }.stateIn(
@@ -91,8 +97,8 @@ class DiagnosticsViewModel(
         _probeMode.value = mode
     }
 
-    fun setProbeStartFailed(failed: Boolean) {
-        _probeStartFailed.value = failed
+    fun setProbeStartStatus(status: ProbeStartStatus) {
+        _probeStartStatus.value = status
     }
 
     fun onTagDiscovered(tag: Tag) {
